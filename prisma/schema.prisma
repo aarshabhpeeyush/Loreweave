@@ -1,0 +1,80 @@
+// Optional server-side storage. Loreweave is local-first: none of this is
+// needed to run the app. Set DATABASE_URL (e.g. a Supabase Postgres URL) and
+// run `pnpm db:push` to enable the /api/worlds/[id] endpoints.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  name      String?
+  createdAt DateTime @default(now())
+  worlds    World[]
+}
+
+model World {
+  id          String     @id
+  name        String
+  description String     @default("")
+  /// Full WorldDoc JSON (canvas positions, viewport) for lossless round-trips.
+  doc         Json
+  ownerId     String?
+  owner       User?      @relation(fields: [ownerId], references: [id], onDelete: SetNull)
+  entities    Entity[]
+  relations   Relation[]
+  assets      Asset[]
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+}
+
+model Entity {
+  id        String   @id
+  worldId   String
+  world     World    @relation(fields: [worldId], references: [id], onDelete: Cascade)
+  type      String
+  name      String
+  /// Entity fields validated by lib/schemas/entities.ts.
+  data      Json
+  x         Float
+  y         Float
+  updatedAt DateTime @updatedAt
+
+  outgoing Relation[] @relation("source")
+  incoming Relation[] @relation("target")
+
+  @@index([worldId, type])
+}
+
+model Relation {
+  id           String @id
+  worldId      String
+  world        World  @relation(fields: [worldId], references: [id], onDelete: Cascade)
+  sourceId     String
+  source       Entity @relation("source", fields: [sourceId], references: [id], onDelete: Cascade)
+  targetId     String
+  target       Entity @relation("target", fields: [targetId], references: [id], onDelete: Cascade)
+  relationType String
+  label        String @default("")
+
+  @@index([worldId])
+}
+
+model Asset {
+  id        String
+  worldId   String
+  world     World    @relation(fields: [worldId], references: [id], onDelete: Cascade)
+  name      String
+  mime      String
+  /// Data URL; swap for Supabase Storage keys if you prefer object storage.
+  dataUrl   String
+  createdAt DateTime @default(now())
+
+  @@id([worldId, id])
+}
