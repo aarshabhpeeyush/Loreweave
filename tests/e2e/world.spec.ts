@@ -63,3 +63,22 @@ test('delete asks for confirmation and undo restores', async ({ page }) => {
   await page.getByRole('button', { name: 'Undo' }).click();
   await expect(page.getByTestId('card-event')).toHaveCount(1);
 });
+
+test.describe('tablet', () => {
+  test.use({ viewport: { width: 768, height: 1024 }, hasTouch: true });
+
+  test('canvas is usable with touch: tap to add, inspector as bottom sheet', async ({ page }) => {
+    await page.goto('/');
+    await page.getByLabel('World name').fill('Tablet');
+    await page.getByTestId('create-world').click();
+    await expect(page.getByTestId('board')).toBeVisible({ timeout: 30_000 });
+    await page.getByTestId('palette-magicSystem').tap();
+    await expect(page.getByTestId('card-magicSystem')).toHaveCount(1);
+    // newly added node is selected -> a single inspector shows as a bottom sheet
+    await expect(page.getByTestId('inspector')).toHaveCount(1);
+    const box = await page.getByTestId('inspector').boundingBox();
+    expect(box!.y).toBeGreaterThan(500);
+    await page.locator('#f-name').fill('Runecraft');
+    await expect(page.getByTestId('card-magicSystem')).toContainText('Runecraft');
+  });
+});
