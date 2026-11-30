@@ -4,8 +4,9 @@ services:
     name: loreweave
     runtime: node
     plan: free
-    buildCommand: corepack enable && pnpm install --frozen-lockfile && pnpm build
-    startCommand: pnpm start
+    # pnpm is installed with npm: the corepack bundled with Node 20 fails on pnpm's rotated signing keys.
+    buildCommand: npm install -g pnpm@9.15.0 && pnpm install --frozen-lockfile && pnpm build
+    startCommand: npm run start
     healthCheckPath: /
     envVars:
       - key: NODE_VERSION
