@@ -10,15 +10,15 @@ import {
 } from '@/lib/schemas/entities';
 
 describe('entity schemas', () => {
-  it('defines all nine required node types', () => {
+  it('defines all node types (original nine plus species, food, map)', () => {
     expect([...ENTITY_TYPES].sort()).toEqual(
-      ['character', 'custom', 'event', 'faction', 'familyTree', 'item', 'location', 'magicSystem', 'world'].sort(),
+      ['character', 'custom', 'event', 'faction', 'familyTree', 'item', 'location', 'magicSystem', 'world', 'species', 'food', 'map'].sort(),
     );
   });
 
-  it('marks Character, Magic System and Event as card-rendered', () => {
+  it('marks Character, Magic System, Event and Species as card-rendered', () => {
     const cards = ENTITY_TYPES.filter((t) => ENTITY_META[t].card);
-    expect(cards.sort()).toEqual(['character', 'event', 'magicSystem']);
+    expect(cards.sort()).toEqual(['character', 'event', 'magicSystem', 'species']);
   });
 
   it.each(ENTITY_TYPES)('creates a valid %s with defaults for every inspector field', (type) => {

@@ -9,12 +9,18 @@ import { create } from 'zustand';
 import { applyEdgeChanges, applyNodeChanges, type Connection, type Edge, type EdgeChange, type Node, type NodeChange } from '@xyflow/react';
 import { nanoid } from 'nanoid';
 import {
+  DEFAULT_THEME,
+  ENTITY_META,
   createEntity,
+  isRelationAllowed,
+  locationSubtree,
+  type BoardTheme,
   type Entity,
   type EntityType,
   type FamilyLink,
   type FamilyMember,
   type RelationData,
+  type RelationType,
   type Viewport,
   type WorldDoc,
 } from '@/lib/schemas/entities';
@@ -23,6 +29,7 @@ import {
   addMember as ftAddMember,
   removeLink as ftRemoveLink,
   removeMember as ftRemoveMember,
+  updateLink as ftUpdateLink,
   updateMember as ftUpdateMember,
   validateFamilyLink,
   type FamilyLinkError,
@@ -54,6 +61,7 @@ export interface CanvasState {
   createdAt: number;
   updatedAt: number;
   viewport: Viewport | null;
+  theme: BoardTheme;
 
   nodes: AppNode[];
   edges: AppEdge[];
@@ -64,6 +72,8 @@ export interface CanvasState {
   saveStatus: SaveStatus;
   pendingDelete: string[] | null;
   familyBoardId: string | null;
+  mapEditorId: string | null;
+  themePanelOpen: boolean;
   snapToGrid: boolean;
 
   /* lifecycle */
@@ -86,10 +96,11 @@ export interface CanvasState {
   confirmDelete(): void;
   deleteEntities(ids: string[]): number;
   select(ids: string[]): void;
+  addSubLocation(parentId: string): string | null;
 
   /* edges */
   connect(conn: Connection, relation?: Partial<RelationData>): ConnectResult;
-  updateEdge(id: string, patch: Partial<RelationData>): ConnectResult;
+  updateEdge(id: string, patch: Partial<RelationData>, opts?: { reverse?: boolean }): ConnectResult;
   deleteEdges(ids: string[]): void;
 
   /* family trees */
@@ -97,8 +108,16 @@ export interface CanvasState {
   familyAddMember(treeId: string, member: Partial<FamilyMember>): string | null;
   familyUpdateMember(treeId: string, memberId: string, patch: Partial<FamilyMember>): void;
   familyRemoveMember(treeId: string, memberId: string): void;
-  familyAddLink(treeId: string, link: Omit<FamilyLink, 'id'>): { ok: true } | { ok: false; reason: FamilyLinkError };
+  familyAddLink(treeId: string, link: Omit<FamilyLink, 'id' | 'label'> & { label?: string }): { ok: true } | { ok: false; reason: FamilyLinkError };
+  familyUpdateLink(treeId: string, linkId: string, patch: { label?: string }): void;
   familyRemoveLink(treeId: string, linkId: string): void;
+
+  /* maps */
+  openMapEditor(id: string | null): void;
+
+  /* theme */
+  setTheme(patch: Partial<BoardTheme>): void;
+  openThemePanel(open: boolean): void;
 
   /* world meta */
   renameWorld(name: string): void;
@@ -122,6 +141,7 @@ const initial = {
   createdAt: 0,
   updatedAt: 0,
   viewport: null,
+  theme: DEFAULT_THEME,
   nodes: [] as AppNode[],
   edges: [] as AppEdge[],
   past: [] as HistoryEntry[],
@@ -130,6 +150,8 @@ const initial = {
   saveStatus: 'idle' as SaveStatus,
   pendingDelete: null,
   familyBoardId: null,
+  mapEditorId: null,
+  themePanelOpen: false,
   snapToGrid: true,
 };
 
@@ -195,6 +217,7 @@ export const useCanvasStore = create<CanvasState>()((set, get) => {
         createdAt: doc.createdAt,
         updatedAt: doc.updatedAt,
         viewport: doc.viewport,
+        theme: doc.theme ?? DEFAULT_THEME,
         nodes: doc.nodes.map((n) => ({ id: n.id, type: n.type, position: n.position, data: n.data })),
         edges: doc.edges.map((e) => ({
           id: e.id,
@@ -223,6 +246,7 @@ export const useCanvasStore = create<CanvasState>()((set, get) => {
         createdAt: s.createdAt,
         updatedAt: s.updatedAt,
         viewport: s.viewport,
+        theme: s.theme,
         nodes: s.nodes.map((n) => ({
           id: n.id,
           type: n.data.type,
@@ -369,8 +393,20 @@ export const useCanvasStore = create<CanvasState>()((set, get) => {
       });
     },
 
+    addSubLocation(parentId) {
+      const parent = get().nodes.find((n) => n.id === parentId);
+      if (!parent || (parent.data.type !== 'location' && parent.data.type !== 'world')) return null;
+      const siblings = get().nodes.filter((n) => n.data.type === 'location' && n.data.parentId === parentId).length;
+      return get().addEntity(
+        'location',
+        { x: parent.position.x + siblings * 240 - 120, y: parent.position.y + 220 },
+        'canvas',
+        { parentId, name: 'New sub-location' } as Partial<Entity>,
+      );
+    },
+
     connect(conn, relation = {}) {
-      const relationType = relation.relationType ?? 'related';
+      const relationType: RelationType = relation.relationType ?? 'related';
       const reject = (reason: string): ConnectResult => {
         log.edge.rejected({ source: conn.source ?? '', target: conn.target ?? '', relationType, reason });
         return { ok: false, reason };
@@ -378,8 +414,13 @@ export const useCanvasStore = create<CanvasState>()((set, get) => {
       const { nodes, edges } = get();
       if (!conn.source || !conn.target) return reject('missing endpoint');
       if (conn.source === conn.target) return reject('an entity cannot relate to itself');
-      if (!nodes.some((n) => n.id === conn.source) || !nodes.some((n) => n.id === conn.target)) {
-        return reject('unknown entity');
+      const src = nodes.find((n) => n.id === conn.source);
+      const tgt = nodes.find((n) => n.id === conn.target);
+      if (!src || !tgt) return reject('unknown entity');
+      if (!isRelationAllowed(relationType, src.data.type, tgt.data.type)) {
+        return reject(
+          `“${relationType}” doesn't fit a ${ENTITY_META[src.data.type].label.toLowerCase()} and a ${ENTITY_META[tgt.data.type].label.toLowerCase()}`,
+        );
       }
       const dup = edges.some(
         (e) =>
@@ -401,34 +442,53 @@ export const useCanvasStore = create<CanvasState>()((set, get) => {
         type: 'relation',
         data: { relationType, label: relation.label ?? '' },
       };
-      set({ ...checkpoint('connect'), edges: [...edges, edge], ...bump() });
+      set({
+        ...checkpoint('connect'),
+        edges: [...edges.map((e) => (e.selected ? { ...e, selected: false } : e)), edge],
+        ...bump(),
+      });
       log.edge.connect({ source: conn.source, target: conn.target, relationType, id });
       log.action('connect');
       return { ok: true, edgeId: id };
     },
 
-    updateEdge(id, patch) {
+    updateEdge(id, patch, opts = {}) {
       const edge = get().edges.find((e) => e.id === id);
       if (!edge || !edge.data) return { ok: false, reason: 'unknown edge' };
       const next = { ...edge.data, ...patch };
-      if (
-        patch.relationType === 'parentOf' &&
-        edge.data.relationType !== 'parentOf' &&
-        wouldCreateParentCycle(get().edges, edge.source, edge.target, id)
-      ) {
-        const reason = 'that would make someone their own ancestor';
-        log.edge.rejected({ source: edge.source, target: edge.target, relationType: 'parentOf', reason });
+      const source = opts.reverse ? edge.target : edge.source;
+      const target = opts.reverse ? edge.source : edge.target;
+      const reject = (reason: string): ConnectResult => {
+        log.edge.rejected({ source, target, relationType: next.relationType, reason });
         return { ok: false, reason };
+      };
+      if (patch.relationType || opts.reverse) {
+        const s = get().nodes.find((n) => n.id === source);
+        const t = get().nodes.find((n) => n.id === target);
+        if (s && t && !isRelationAllowed(next.relationType, s.data.type, t.data.type)) {
+          return reject(patch.relationType ? "that relationship doesn't fit these two" : 'that relationship only works the other way round');
+        }
+        if (next.relationType === 'parentOf' && wouldCreateParentCycle(get().edges, source, target, id)) {
+          return reject('that would make someone their own ancestor');
+        }
       }
-      const key = patch.label !== undefined ? `edge:${id}:label` : undefined;
+      const key = patch.label !== undefined && !patch.relationType ? `edge:${id}:label` : undefined;
       set({
         ...checkpoint('edit relation', key),
-        edges: get().edges.map((e) => (e.id === id ? { ...e, data: next } : e)),
+        edges: get().edges.map((e) =>
+          e.id === id
+            ? {
+                ...e,
+                data: next,
+                ...(opts.reverse
+                  ? { source: e.target, target: e.source, sourceHandle: e.targetHandle, targetHandle: e.sourceHandle }
+                  : {}),
+              }
+            : e,
+        ),
         ...bump(),
       });
-      if (patch.relationType) {
-        log.edge.connect({ source: edge.source, target: edge.target, relationType: patch.relationType, id });
-      }
+      if (patch.relationType) log.edge.connect({ source, target, relationType: patch.relationType, id });
       return { ok: true, edgeId: id };
     },
 
@@ -444,7 +504,7 @@ export const useCanvasStore = create<CanvasState>()((set, get) => {
 
     familyAddMember(treeId, member) {
       const id = `m_${nanoid(8)}`;
-      const full: FamilyMember = { id, name: 'New person', born: '', died: '', characterId: null, ...member };
+      const full: FamilyMember = { id, name: 'New person', born: '', died: '', role: 'family', era: '', characterId: null, ...member };
       full.id = id;
       const exists = get().nodes.some((n) => n.id === treeId && n.data.type === 'familyTree');
       if (!exists) return null;
@@ -471,13 +531,30 @@ export const useCanvasStore = create<CanvasState>()((set, get) => {
         log.edge.rejected({ source: link.from, target: link.to, relationType: `family.${link.kind}`, reason: r.reason });
         return r;
       }
-      const full: FamilyLink = { ...link, id: `l_${nanoid(8)}` };
+      const full: FamilyLink = { label: '', ...link, id: `l_${nanoid(8)}` };
       mutateFamily(treeId, 'add link', (t) => ({ ...t, links: [...t.links, full] }));
       log.edge.connect({ source: link.from, target: link.to, relationType: `family.${link.kind}`, id: full.id });
       return { ok: true };
     },
+    familyUpdateLink(treeId, linkId, patch) {
+      const node = get().nodes.find((n) => n.id === treeId);
+      if (!node || node.data.type !== 'familyTree') return;
+      const next = ftUpdateLink({ members: node.data.members, links: node.data.links }, linkId, patch);
+      get().updateEntity(treeId, { links: next.links } as Partial<Entity>, { coalesce: true });
+    },
     familyRemoveLink(treeId, linkId) {
       mutateFamily(treeId, 'remove link', (t) => ftRemoveLink(t, linkId));
+    },
+
+    openMapEditor(id) {
+      set({ mapEditorId: id });
+    },
+
+    setTheme(patch) {
+      set({ theme: { ...get().theme, ...patch }, ...bump() });
+    },
+    openThemePanel(open) {
+      set({ themePanelOpen: open });
     },
 
     renameWorld(name) {

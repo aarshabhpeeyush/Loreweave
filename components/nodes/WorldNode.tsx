@@ -5,22 +5,23 @@ import { Globe2 } from 'lucide-react';
 import { NodeHandles } from './NodeHandles';
 import { useAssetUrl } from '@/lib/hooks/useAssetUrl';
 import { useCanvasStore, type AppNode } from '@/lib/store/canvasStore';
-import { ENTITY_META, type WorldEntity } from '@/lib/schemas/entities';
+import type { WorldEntity } from '@/lib/schemas/entities';
+import { useTypeColor } from '@/lib/hooks/useTheme';
 
 /** Root world container: a large, prominent node that anchors the board. */
 function WorldNode({ data, selected }: NodeProps<AppNode>) {
   const w = data as WorldEntity;
   const worldId = useCanvasStore((s) => s.worldId);
   const img = useAssetUrl(worldId, w.imageId);
-  const color = ENTITY_META.world.color;
+  const color = useTypeColor('world');
   return (
     <div
-      className="relative w-[300px] overflow-hidden rounded-2xl border-2 bg-ink-900 shadow-xl"
+      className="lw-card relative w-[300px] rounded-2xl border-2 bg-ink-900 shadow-xl"
       style={{ borderColor: selected ? color : `${color}88` }}
       data-testid="node-world"
     >
       <NodeHandles color={color} />
-      <div className="relative h-24" style={{ background: `radial-gradient(circle at 30% 20%, ${color}66, #11141b 70%)` }}>
+      <div className="relative h-24 overflow-hidden rounded-t-2xl" style={{ background: `radial-gradient(circle at 30% 20%, ${color}66, #11141b 70%)` }}>
         {img ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img src={img} alt="" className="h-full w-full object-cover opacity-80" draggable={false} />

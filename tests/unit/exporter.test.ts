@@ -19,7 +19,7 @@ describe('JSON export/import', () => {
 
   it('covers every node type in the sample world', () => {
     const types = new Set(buildSampleWorld().nodes.map((n) => n.type));
-    expect(types.size).toBe(9);
+    expect(types.size).toBe(12);
   });
 
   it('rejects invalid files with a friendly error', () => {

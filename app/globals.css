@@ -17,14 +17,14 @@ body {
 
 /* React Flow theming */
 .react-flow {
-  --xy-background-color: #0b0d12;
+  --xy-background-color: transparent;
   --xy-controls-button-background-color: #181c25;
   --xy-controls-button-background-color-hover: #232835;
   --xy-controls-button-color: #d3d8e2;
   --xy-controls-button-border-color: #323949;
   --xy-minimap-background-color: #11141b;
-  --xy-selection-background-color: rgba(201, 164, 92, 0.08);
-  --xy-selection-border: 1px dashed #c9a45c;
+  --xy-selection-background-color: rgb(var(--accent-rgb, 201 164 92) / 0.08);
+  --xy-selection-border: 1px dashed rgb(var(--accent-rgb, 201 164 92));
 }
 .react-flow__handle {
   width: 10px;
@@ -98,4 +98,32 @@ body {
   float: left;
   height: 0;
   pointer-events: none;
+}
+
+/* Frosted-glass cards (board style) */
+.lw-glass .lw-card {
+  background-color: rgba(24, 28, 37, 0.58) !important;
+  backdrop-filter: blur(10px) saturate(1.2);
+  -webkit-backdrop-filter: blur(10px) saturate(1.2);
+}
+
+/* Easier connecting: a large invisible grab area around each handle */
+.react-flow__handle::after {
+  content: '';
+  position: absolute;
+  inset: -12px;
+  border-radius: 9999px;
+}
+.react-flow__handle {
+  width: 14px;
+  height: 14px;
+  /* keep handles above card cover art so they are always grabbable */
+  z-index: 5;
+}
+.react-flow__node:hover .react-flow__handle {
+  opacity: 0.9;
+}
+.react-flow__connectionline path {
+  stroke: rgb(var(--accent-rgb, 201 164 92));
+  stroke-width: 2.5;
 }

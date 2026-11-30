@@ -1,11 +1,15 @@
 # Loreweave
 
-An open-source, **local-first, node-based worldbuilding canvas**. Lay out characters, places, magic systems, events, factions, items and family trees on an infinite whiteboard, wire them together with typed relationships, and read it all back as a linked wiki.
+An open-source, **local-first, node-based worldbuilding canvas**. Lay out characters, creatures, places, magic systems, events, factions, items, food, maps and family trees on an infinite whiteboard, wire them together with typed relationships, and read it all back as a linked wiki.
 
 - **Works offline, no account.** Everything autosaves to your browser (IndexedDB) within about a second of each edit.
-- **Card-rendered entities.** Characters, Magic Systems and Events render as cards with collapsed and expanded views.
-- **Typed, labelled relationships.** Drag from any handle to another node. Each edge has an editable type (ally, rival, parent of, located in…) and a label.
-- **Family trees with their own board.** Generations lay themselves out automatically. Self-parenting, ancestry cycles and third parents are rejected.
+- **12 node types:** World, Location, Character, Creature/Species, Magic System, Event, Family Tree, Faction, Item, Food, Map and Custom. Characters, Creatures, Magic Systems and Events render as cards with collapsed and expanded views.
+- **Relationships that make sense.** Drag from a node's edge and drop anywhere on another node. A picker offers only the relationships that fit those two types (about 50 in all). For example, magic systems can be *derived from* or *oppose* each other, but can't be anyone's *ally*.
+- **Nested places.** A location can be *part of* another (country → state → city). Places nest in the sidebar and show their path on the card.
+- **Species picker.** A character's species is chosen from your Creature/Species nodes.
+- **Family trees with their own board.** Generations lay themselves out automatically, with **eras** (e.g. "Heian era") and **time skips** that jump to distant descendants. Siblings, allies and pets are supported too. Self-parenting, ancestry cycles and third parents are rejected.
+- **Map maker.** Paint terrain, draw coastlines, rivers, roads and borders, and add stamps (mountains, castles, torii gates…), labels and pins linked to your locations. Maps can be exported as PNG.
+- **Board style.** Each world gets its own backdrop (presets, a solid colour or your own image), grid, accent colour, per-type colours, fonts, line style and frosted-glass cards.
 - **Wiki view.** Every entity also has a readable article page with links to related entries.
 - **Undo/redo** (100 steps) covering create, delete, move, connect and field edits.
 - **Export** to JSON (lossless, re-importable), Markdown, or PNG.

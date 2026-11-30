@@ -5,32 +5,32 @@ import { Maximize2, Network } from 'lucide-react';
 import { NodeHandles } from './NodeHandles';
 import { layoutFamilyTree } from '@/lib/familyTree';
 import { useCanvasStore, type AppNode } from '@/lib/store/canvasStore';
-import { ENTITY_META, type FamilyTreeEntity } from '@/lib/schemas/entities';
+import { FAMILY_LINK_META, type FamilyTreeEntity } from '@/lib/schemas/entities';
+import { useTypeColor } from '@/lib/hooks/useTheme';
 
-const PREVIEW_W = 300;
-const PREVIEW_MAX_H = 220;
+const PREVIEW_W = 340;
+const PREVIEW_MAX_H = 260;
+const ROLE_ICON = { family: '', ally: '🤝 ', pet: '🐾 ' } as const;
 
 /**
  * Genealogy node. It holds its own small board: members are auto-laid-out by
- * generation and drawn as a live preview; "Open board" edits the tree.
+ * generation (with era labels and time-skip gaps) and drawn as a live preview.
  */
 function FamilyTreeNode({ id, data, selected }: NodeProps<AppNode>) {
   const tree = data as FamilyTreeEntity;
   const open = useCanvasStore((s) => s.openFamilyBoard);
-  const color = ENTITY_META.familyTree.color;
+  const color = useTypeColor('familyTree');
 
-  const layout = useMemo(
-    () => layoutFamilyTree(tree, { nodeWidth: 110, nodeHeight: 34, rankGap: 34, nodeGap: 14 }),
-    [tree],
-  );
-  const scale = layout.width
-    ? Math.min(1, (PREVIEW_W - 16) / layout.width, (PREVIEW_MAX_H - 16) / Math.max(1, layout.height))
-    : 1;
-  const generations = layout.generations.size ? Math.max(...layout.generations.values()) + 1 : 0;
+  const L = useMemo(() => layoutFamilyTree(tree, { nodeWidth: 116, nodeHeight: 34, rankGap: 34, nodeGap: 14 }), [tree]);
+  const gutter = L.rowEras.size || L.skipRows.length ? 84 : 0;
+  const totalW = L.width + gutter;
+  const scale = L.width ? Math.min(1, (PREVIEW_W - 16) / totalW, (PREVIEW_MAX_H - 16) / Math.max(1, L.height)) : 1;
+  const familyCount = tree.members.filter((m) => m.role === 'family').length;
+  const rowsUsed = new Set([...L.generations.entries()].filter(([mid]) => tree.members.find((m) => m.id === mid)?.role === 'family').map(([, g]) => g));
 
   return (
     <div
-      className="relative w-[320px] rounded-xl border bg-ink-800 shadow-lg"
+      className="lw-card relative w-[360px] rounded-xl border bg-ink-800 shadow-lg"
       style={{ borderColor: selected ? color : '#323949', boxShadow: selected ? `0 0 0 1px ${color}` : undefined }}
       data-testid="node-familyTree"
     >
@@ -64,58 +64,92 @@ function FamilyTreeNode({ id, data, selected }: NodeProps<AppNode>) {
         {tree.members.length === 0 ? (
           <div className="py-6 text-center text-xs text-ink-400">No members yet — open the board to add people.</div>
         ) : (
-          <svg width={layout.width * scale} height={layout.height * scale} role="img" aria-label="Family tree preview">
+          <svg width={totalW * scale} height={L.height * scale} role="img" aria-label="Family tree preview">
             <g transform={`scale(${scale})`}>
-              {tree.links.map((l) => {
-                const a = layout.positions[l.from];
-                const b = layout.positions[l.to];
-                if (!a || !b) return null;
-                if (l.kind === 'spouse') {
+              {[...L.rowEras.entries()].map(([row, era]) => (
+                <text key={`era-${row}`} x={4} y={L.rowY(row) + L.nodeHeight / 2 + 4} fontSize={11} fill={color} fontStyle="italic">
+                  {era.length > 13 ? `${era.slice(0, 12)}…` : era}
+                </text>
+              ))}
+              {L.skipRows.map((s) => (
+                <g key={`skip-${s.row}`}>
+                  <line x1={0} x2={totalW} y1={L.rowY(s.row) + L.nodeHeight / 2} y2={L.rowY(s.row) + L.nodeHeight / 2} stroke={color} strokeOpacity={0.35} strokeDasharray="2 6" />
+                  <text x={gutter + L.width / 2} y={L.rowY(s.row) + L.nodeHeight / 2 - 4} textAnchor="middle" fontSize={11} fill={color}>
+                    ⋯ {s.label} ⋯
+                  </text>
+                </g>
+              ))}
+              <g transform={`translate(${gutter},0)`}>
+                {tree.links.map((l) => {
+                  const a = L.positions[l.from];
+                  const b = L.positions[l.to];
+                  if (!a || !b) return null;
+                  const meta = FAMILY_LINK_META[l.kind];
+                  if (l.kind === 'parent' || l.kind === 'descendant') {
+                    const x1 = a.x + L.nodeWidth / 2;
+                    const y1 = a.y + L.nodeHeight;
+                    const x2 = b.x + L.nodeWidth / 2;
+                    const y2 = b.y;
+                    const my = l.kind === 'parent' ? (y1 + y2) / 2 : y1 + 10;
+                    return (
+                      <path
+                        key={l.id}
+                        d={`M${x1},${y1} V${my} H${x2} V${y2}`}
+                        fill="none"
+                        stroke={meta.color}
+                        strokeOpacity={0.75}
+                        strokeWidth={1.5}
+                        strokeDasharray={l.kind === 'descendant' ? '5 4' : undefined}
+                      />
+                    );
+                  }
                   const [left, right] = a.x < b.x ? [a, b] : [b, a];
                   return (
                     <line
                       key={l.id}
-                      x1={left.x + layout.nodeWidth}
-                      y1={left.y + layout.nodeHeight / 2}
+                      x1={left.x + L.nodeWidth}
+                      y1={left.y + L.nodeHeight / 2}
                       x2={right.x}
-                      y2={right.y + layout.nodeHeight / 2}
-                      stroke="#e07cc0"
-                      strokeDasharray="4 3"
-                      strokeWidth={1.5}
+                      y2={right.y + L.nodeHeight / 2}
+                      stroke={meta.color}
+                      strokeDasharray={l.kind === 'spouse' ? '4 3' : '1 4'}
+                      strokeWidth={l.kind === 'spouse' ? 1.5 : 2}
+                      strokeLinecap="round"
                     />
                   );
-                }
-                const x1 = a.x + layout.nodeWidth / 2;
-                const y1 = a.y + layout.nodeHeight;
-                const x2 = b.x + layout.nodeWidth / 2;
-                const y2 = b.y;
-                const my = (y1 + y2) / 2;
-                return (
-                  <path key={l.id} d={`M${x1},${y1} V${my} H${x2} V${y2}`} fill="none" stroke={color} strokeOpacity={0.7} strokeWidth={1.5} />
-                );
-              })}
-              {tree.members.map((m) => {
-                const p = layout.positions[m.id];
-                return (
-                  <g key={m.id} transform={`translate(${p.x},${p.y})`}>
-                    <rect width={layout.nodeWidth} height={layout.nodeHeight} rx={6} fill="#181c25" stroke="#4a5366" />
-                    <text x={layout.nodeWidth / 2} y={m.born || m.died ? 15 : 21} textAnchor="middle" fontSize={12} fill="#eef1f6">
-                      {m.name.length > 16 ? `${m.name.slice(0, 15)}…` : m.name}
-                    </text>
-                    {m.born || m.died ? (
-                      <text x={layout.nodeWidth / 2} y={28} textAnchor="middle" fontSize={9} fill="#7a8499">
-                        {m.born || '?'}–{m.died}
+                })}
+                {tree.members.map((m) => {
+                  const p = L.positions[m.id];
+                  const label = `${ROLE_ICON[m.role]}${m.name}`;
+                  return (
+                    <g key={m.id} transform={`translate(${p.x},${p.y})`}>
+                      <rect
+                        width={L.nodeWidth}
+                        height={L.nodeHeight}
+                        rx={6}
+                        fill={m.role === 'family' ? '#181c25' : '#1d2420'}
+                        stroke={m.role === 'family' ? '#4a5366' : FAMILY_LINK_META[m.role === 'pet' ? 'pet' : 'ally'].color}
+                        strokeDasharray={m.role === 'family' ? undefined : '3 2'}
+                      />
+                      <text x={L.nodeWidth / 2} y={m.born || m.died ? 15 : 21} textAnchor="middle" fontSize={12} fill="#eef1f6">
+                        {label.length > 17 ? `${label.slice(0, 16)}…` : label}
                       </text>
-                    ) : null}
-                  </g>
-                );
-              })}
+                      {m.born || m.died ? (
+                        <text x={L.nodeWidth / 2} y={28} textAnchor="middle" fontSize={9} fill="#7a8499">
+                          {m.born || '?'}–{m.died}
+                        </text>
+                      ) : null}
+                    </g>
+                  );
+                })}
+              </g>
             </g>
           </svg>
         )}
       </div>
       <div className="px-3 py-1.5 text-[10px] text-ink-400">
-        {tree.members.length} member{tree.members.length === 1 ? '' : 's'} · {generations} generation{generations === 1 ? '' : 's'}
+        {familyCount} family member{familyCount === 1 ? '' : 's'} · {rowsUsed.size} generation{rowsUsed.size === 1 ? '' : 's'}
+        {L.skipRows.length ? ' · time skip' : ''}
       </div>
     </div>
   );

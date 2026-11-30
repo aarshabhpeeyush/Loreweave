@@ -8,6 +8,9 @@ import { ConfirmDeleteDialog } from '@/components/canvas/ConfirmDeleteDialog';
 import { Sidebar } from '@/components/sidebar/Sidebar';
 import { EntityInspector } from '@/components/sidebar/EntityInspector';
 import { FamilyBoardDialog } from '@/components/family/FamilyBoardDialog';
+import { MapEditorDialog } from '@/components/map/MapEditor';
+import { ThemePanel } from '@/components/canvas/ThemePanel';
+import { themeVars } from '@/lib/theme';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { useCanvasStore } from '@/lib/store/canvasStore';
 import { createAutosaver, loadWorld, type Autosaver } from '@/lib/persistence/localStore';
@@ -24,6 +27,19 @@ export default function Workspace({ worldId }: { worldId: string }) {
   const [issues, setIssues] = useState<string[]>([]);
   const saver = useRef<Autosaver | null>(null);
   const wide = useMediaQuery('(min-width: 1024px)');
+  const theme = useCanvasStore((s) => s.theme);
+
+  // Apply the board theme at the document root so dialogs (rendered in portals) pick it up too.
+  useEffect(() => {
+    const root = document.documentElement;
+    const vars = themeVars(theme) as Record<string, string>;
+    for (const [k, v] of Object.entries(vars)) root.style.setProperty(k, v);
+    root.classList.toggle('lw-glass', theme.cardStyle === 'glass');
+    return () => {
+      for (const k of Object.keys(vars)) root.style.removeProperty(k);
+      root.classList.remove('lw-glass');
+    };
+  }, [theme]);
 
   // Load + autosave lifecycle
   useEffect(() => {
@@ -147,6 +163,8 @@ export default function Workspace({ worldId }: { worldId: string }) {
         </div>
         <ConfirmDeleteDialog />
         <FamilyBoardDialog />
+        <MapEditorDialog />
+        <ThemePanel />
       </ReactFlowProvider>
     </ErrorBoundary>
   );

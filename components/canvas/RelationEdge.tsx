@@ -1,17 +1,20 @@
 'use client';
 import { memo, useState } from 'react';
-import { BaseEdge, EdgeLabelRenderer, getBezierPath, type EdgeProps } from '@xyflow/react';
+import { BaseEdge, EdgeLabelRenderer, getBezierPath, getSmoothStepPath, getStraightPath, type EdgeProps } from '@xyflow/react';
 import { RELATION_META, relationDisplayLabel } from '@/lib/schemas/entities';
 import { useCanvasStore, type AppEdge } from '@/lib/store/canvasStore';
 
 /** Labelled, typed relationship edge. Double-click the label to rename it inline. */
 function RelationEdge({ id, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, data, selected }: EdgeProps<AppEdge>) {
   const updateEdge = useCanvasStore((s) => s.updateEdge);
+  const edgeStyle = useCanvasStore((s) => s.theme.edgeStyle);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState('');
   const rel = data ?? { relationType: 'related' as const, label: '' };
   const color = RELATION_META[rel.relationType].color;
-  const [path, labelX, labelY] = getBezierPath({ sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition });
+  const geo = { sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition };
+  const [path, labelX, labelY] =
+    edgeStyle === 'straight' ? getStraightPath(geo) : edgeStyle === 'step' ? getSmoothStepPath({ ...geo, borderRadius: 12 }) : getBezierPath(geo);
   const markerId = `arrow-${id}`;
 
   return (
@@ -24,7 +27,7 @@ function RelationEdge({ id, sourceX, sourceY, targetX, targetY, sourcePosition, 
       <BaseEdge
         id={id}
         path={path}
-        markerEnd={`url(#${markerId})`}
+        markerEnd={'symmetric' in RELATION_META[rel.relationType] && RELATION_META[rel.relationType].symmetric ? undefined : `url(#${markerId})`}
         style={{ stroke: color, strokeWidth: selected ? 3 : 1.75, opacity: selected ? 1 : 0.85 }}
         interactionWidth={24}
       />

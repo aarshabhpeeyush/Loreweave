@@ -109,10 +109,15 @@ export function toMarkdown(world: WorldDoc): string {
       if (e.tags.length) out.push(`Tags: ${e.tags.map((t) => `\`${t}\``).join(' ')}`);
       out.push('');
       for (const f of FIELD_DEFS[type]) {
-        const v = fieldValue(e, f.key);
+        const raw = fieldValue(e, f.key);
+        const v = f.kind === 'ref' ? (raw ? byId.get(raw)?.name ?? '' : '') : raw;
         if (v) out.push(`- **${f.label}:** ${v}`);
       }
       for (const cf of e.customFields) if (cf.label || cf.value) out.push(`- **${cf.label}:** ${cf.value}`);
+      if (e.type === 'map') {
+        const pins = e.elements.filter((x) => x.kind === 'pin');
+        if (pins.length) out.push(`- **Pins:** ${pins.map((p) => (p.kind === 'pin' && p.entityId ? byId.get(p.entityId)?.name : p.kind === 'pin' ? p.text : '') || 'pin').join(', ')}`);
+      }
       if (e.type === 'familyTree' && e.members.length) {
         const gens = computeGenerations(e);
         const names = new Map(e.members.map((m) => [m.id, m.name]));

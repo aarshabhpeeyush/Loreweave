@@ -19,12 +19,12 @@ const config: Config = {
           100: '#eef1f6',
         },
         accent: {
-          DEFAULT: '#c9a45c',
-          soft: '#e2c98f',
+          DEFAULT: 'rgb(var(--accent-rgb, 201 164 92) / <alpha-value>)',
+          soft: 'rgb(var(--accent-soft-rgb, 226 201 143) / <alpha-value>)',
         },
       },
       fontFamily: {
-        display: ['Georgia', 'Cambria', '"Times New Roman"', 'serif'],
+        display: 'var(--display-font, Georgia, Cambria, "Times New Roman", serif)',
       },
     },
   },

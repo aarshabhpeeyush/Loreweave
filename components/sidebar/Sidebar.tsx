@@ -9,6 +9,31 @@ import { useCanvasStore, type AppNode } from '@/lib/store/canvasStore';
 import { DND_ENTITY, DND_TYPE } from '@/components/canvas/Board';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
+import { typeColor } from '@/lib/theme';
+
+/** Locations are shown as a nested tree (country → state → city) unless searching. */
+function orderItems(type: EntityType, items: AppNode[], flat: boolean): { node: AppNode; depth: number }[] {
+  if (type !== 'location' || flat) return items.map((node) => ({ node, depth: 0 }));
+  const ids = new Set(items.map((n) => n.id));
+  const kids = new Map<string | null, AppNode[]>();
+  for (const n of items) {
+    const parent = n.data.type === 'location' && n.data.parentId && ids.has(n.data.parentId) ? n.data.parentId : null;
+    kids.set(parent, [...(kids.get(parent) ?? []), n]);
+  }
+  const out: { node: AppNode; depth: number }[] = [];
+  const seen = new Set<string>();
+  const walk = (parent: string | null, depth: number) => {
+    for (const n of kids.get(parent) ?? []) {
+      if (seen.has(n.id)) continue;
+      seen.add(n.id);
+      out.push({ node: n, depth });
+      walk(n.id, depth + 1);
+    }
+  };
+  walk(null, 0);
+  for (const n of items) if (!seen.has(n.id)) out.push({ node: n, depth: 0 });
+  return out;
+}
 
 /**
  * Collapsible navigator: drag-to-canvas palette, fuzzy search, type filters and
@@ -16,6 +41,7 @@ import { cn } from '@/lib/utils';
  */
 export function Sidebar() {
   const nodes = useCanvasStore((s) => s.nodes);
+  const theme = useCanvasStore((s) => s.theme);
   const addEntity = useCanvasStore((s) => s.addEntity);
   const select = useCanvasStore((s) => s.select);
   const { screenToFlowPosition, setCenter, getZoom } = useReactFlow();
@@ -84,7 +110,7 @@ export function Sidebar() {
                 onClick={() => addAtCenter(t)}
                 className="rounded p-1.5 hover:bg-ink-700"
                 title={`Add ${ENTITY_META[t].label}`}
-                style={{ color: ENTITY_META[t].color }}
+                style={{ color: typeColor(theme, t) }}
               >
                 <Icon className="h-4 w-4" />
               </button>
@@ -119,7 +145,7 @@ export function Sidebar() {
               title={`Drag onto the canvas or click to add a ${ENTITY_META[t].label}`}
               data-testid={`palette-${t}`}
             >
-              <Icon className="h-4 w-4" style={{ color: ENTITY_META[t].color }} />
+              <Icon className="h-4 w-4" style={{ color: typeColor(theme, t) }} />
               <span className="w-full truncate text-center">{ENTITY_META[t].label}</span>
             </button>
           );
@@ -155,7 +181,7 @@ export function Sidebar() {
                   setFilters(next);
                 }}
                 className={cn('rounded-full border px-2 py-0.5 text-[10px]', on ? 'text-ink-950' : 'border-ink-700 text-ink-300 hover:border-ink-500')}
-                style={on ? { background: ENTITY_META[t].color, borderColor: ENTITY_META[t].color } : undefined}
+                style={on ? { background: typeColor(theme, t), borderColor: typeColor(theme, t) } : undefined}
                 aria-pressed={on}
               >
                 {ENTITY_META[t].plural}
@@ -185,12 +211,12 @@ export function Sidebar() {
                 }}
               >
                 {open ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
-                <Icon className="h-3 w-3" style={{ color: ENTITY_META[t].color }} />
+                <Icon className="h-3 w-3" style={{ color: typeColor(theme, t) }} />
                 {ENTITY_META[t].plural}
                 <span className="ml-auto text-ink-500">{items.length}</span>
               </button>
               {open
-                ? items.map((n) => (
+                ? orderItems(t, items, !!query).map(({ node: n, depth }) => (
                     <button
                       key={n.id}
                       draggable
@@ -199,13 +225,15 @@ export function Sidebar() {
                         e.dataTransfer.effectAllowed = 'move';
                       }}
                       onClick={() => focus(n)}
+                      style={{ paddingLeft: 28 + depth * 14 }}
                       className={cn(
-                        'block w-full truncate rounded px-2 py-1 pl-7 text-left text-sm',
+                        'block w-full truncate rounded px-2 py-1 text-left text-sm',
                         n.selected ? 'bg-ink-700 text-ink-100' : 'text-ink-200 hover:bg-ink-800',
                       )}
                       title={n.data.tagline || n.data.name}
                       data-testid="sidebar-entity"
                     >
+                      {depth ? <span className="mr-1 text-ink-600">└</span> : null}
                       {n.data.name || 'Untitled'}
                     </button>
                   ))

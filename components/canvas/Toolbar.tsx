@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { useReactFlow } from '@xyflow/react';
-import { BookOpen, Check, CloudOff, Download, Grid3x3, Home, Loader2, Redo2, Undo2, AlertTriangle } from 'lucide-react';
+import { BookOpen, Check, CloudOff, Download, Grid3x3, Home, Loader2, Palette, Redo2, Undo2, AlertTriangle } from 'lucide-react';
 import { useCanvasStore } from '@/lib/store/canvasStore';
 import { listAssets, whenIdle } from '@/lib/persistence/localStore';
 import { downloadFile, slugify, toJson, toMarkdown, toPng } from '@/lib/export/exporter';
@@ -20,6 +20,7 @@ export function Toolbar({ onSaveNow }: { onSaveNow: () => Promise<void> }) {
   const saveStatus = useCanvasStore((s) => s.saveStatus);
   const snap = useCanvasStore((s) => s.snapToGrid);
   const toggleSnap = useCanvasStore((s) => s.toggleSnap);
+  const openThemePanel = useCanvasStore((s) => s.openThemePanel);
   const { getNodes } = useReactFlow();
   const [menu, setMenu] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -85,6 +86,9 @@ export function Toolbar({ onSaveNow }: { onSaveNow: () => Promise<void> }) {
           className={snap ? 'text-accent' : undefined}
         >
           <Grid3x3 className="h-4 w-4" />
+        </Button>
+        <Button variant="ghost" size="sm" onClick={() => openThemePanel(true)} title="Board style" data-testid="open-style">
+          <Palette className="h-4 w-4" /> <span className="hidden md:inline">Style</span>
         </Button>
         <Link
           href={`/world/${worldId}/wiki`}

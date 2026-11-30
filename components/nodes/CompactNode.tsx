@@ -6,6 +6,7 @@ import { NodeHandles } from './NodeHandles';
 import { useAssetUrl } from '@/lib/hooks/useAssetUrl';
 import { useCanvasStore } from '@/lib/store/canvasStore';
 import { cn } from '@/lib/utils';
+import { useTypeColor } from '@/lib/hooks/useTheme';
 
 /** Compact node used by non-card entity types. */
 export function CompactNode({
@@ -23,13 +24,13 @@ export function CompactNode({
 }) {
   const worldId = useCanvasStore((s) => s.worldId);
   const img = useAssetUrl(worldId, entity.imageId);
-  const meta = ENTITY_META[entity.type];
+  const meta = { ...ENTITY_META[entity.type], color: useTypeColor(entity.type) };
   const Icon = TYPE_ICONS[entity.type];
   const shown = (lines ?? []).filter(Boolean) as string[];
   const typeLabel = entity.type === 'custom' && entity.kindLabel ? entity.kindLabel : meta.label;
   return (
     <div
-      className={cn('relative min-w-[180px] max-w-[260px] rounded-lg border bg-ink-800 px-3 py-2 shadow-md', className)}
+      className={cn('lw-card relative min-w-[180px] max-w-[260px] rounded-lg border bg-ink-800 px-3 py-2 shadow-md', className)}
       style={{ borderColor: selected ? meta.color : '#323949', boxShadow: selected ? `0 0 0 1px ${meta.color}` : undefined }}
       data-testid={`node-${entity.type}`}
     >

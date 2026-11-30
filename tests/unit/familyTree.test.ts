@@ -2,14 +2,15 @@ import { describe, expect, it } from 'vitest';
 import { computeGenerations, layoutFamilyTree, validateFamilyLink, validateFamilyTree, type FamilyTreeData } from '@/lib/familyTree';
 import type { FamilyLink, FamilyMember } from '@/lib/schemas/entities';
 
-const m = (id: string): FamilyMember => ({ id, name: id, born: '', died: '', characterId: null });
+const m = (id: string, role: FamilyMember['role'] = 'family', era = ''): FamilyMember => ({ id, name: id, born: '', died: '', role, era, characterId: null });
 let n = 0;
-const parent = (from: string, to: string): FamilyLink => ({ id: `l${n++}`, kind: 'parent', from, to });
-const spouse = (from: string, to: string): FamilyLink => ({ id: `l${n++}`, kind: 'spouse', from, to });
+const parent = (from: string, to: string): FamilyLink => ({ id: `l${n++}`, kind: 'parent', from, to, label: '' });
+const spouse = (from: string, to: string): FamilyLink => ({ id: `l${n++}`, kind: 'spouse', from, to, label: '' });
+const lk = (kind: FamilyLink['kind'], from: string, to: string, label = ''): FamilyLink => ({ id: `l${n++}`, kind, from, to, label });
 
 // grandpa+grandma -> mum ; mum+dad -> kid1, kid2 ; kid1 -> baby
 const tree: FamilyTreeData = {
-  members: ['grandpa', 'grandma', 'mum', 'dad', 'kid1', 'kid2', 'baby'].map(m),
+  members: ['grandpa', 'grandma', 'mum', 'dad', 'kid1', 'kid2', 'baby'].map((id) => m(id)),
   links: [
     spouse('grandpa', 'grandma'),
     parent('grandpa', 'mum'),
@@ -77,5 +78,45 @@ describe('family tree layout', () => {
 
   it('handles an empty tree', () => {
     expect(layoutFamilyTree({ members: [], links: [] }).width).toBe(0);
+  });
+});
+
+describe('eras, time skips, allies and pets', () => {
+  // Heian-era Kaneko family, then a time skip to the modern-day main characters.
+  const kaneko: FamilyTreeData = {
+    members: [m('hiro', 'family', 'Heian era'), m('aiko', 'family', 'Heian era'), m('kenji', 'family', 'Heian era'), m('ryo', 'family', 'Modern day'), m('ren', 'family', 'Modern day'), m('obake', 'pet'), m('samurai', 'ally')],
+    links: [
+      lk('spouse', 'hiro', 'aiko'),
+      lk('parent', 'hiro', 'kenji'),
+      lk('parent', 'aiko', 'kenji'),
+      lk('descendant', 'kenji', 'ryo', '~1000 years later'),
+      lk('sibling', 'ryo', 'ren'),
+      lk('pet', 'ren', 'obake'),
+      lk('ally', 'hiro', 'samurai'),
+    ],
+  };
+
+  it('puts a time-skip descendant two rows down, leaving a labelled gap', () => {
+    const L = layoutFamilyTree(kaneko);
+    expect(L.generations.get('kenji')).toBe(1);
+    expect(L.generations.get('ryo')).toBe(3);
+    expect(L.generations.get('ren')).toBe(3); // sibling aligned
+    expect(L.skipRows).toEqual([{ row: 2, label: '~1000 years later' }]);
+    expect(L.rowEras.get(0)).toBe('Heian era');
+    expect(L.rowEras.get(3)).toBe('Modern day');
+  });
+
+  it('places pets and allies on the same row as their person', () => {
+    const g = computeGenerations(kaneko);
+    expect(g.get('obake')).toBe(g.get('ren'));
+    expect(g.get('samurai')).toBe(g.get('hiro'));
+  });
+
+  it('rejects time-skip cycles and self links', () => {
+    expect(validateFamilyLink(kaneko, { kind: 'descendant', from: 'ryo', to: 'hiro' })).toEqual({ ok: false, reason: 'cycle' });
+    expect(validateFamilyLink(kaneko, { kind: 'pet', from: 'ren', to: 'ren' })).toEqual({ ok: false, reason: 'self-link' });
+    expect(validateFamilyLink(kaneko, { kind: 'sibling', from: 'hiro', to: 'ryo' })).toEqual({ ok: false, reason: 'ancestor-sibling' });
+    expect(validateFamilyLink(kaneko, { kind: 'sibling', from: 'ren', to: 'ryo' })).toEqual({ ok: false, reason: 'duplicate' });
+    expect(validateFamilyTree(kaneko)).toEqual([]);
   });
 });

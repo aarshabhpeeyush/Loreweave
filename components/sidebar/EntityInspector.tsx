@@ -2,12 +2,13 @@
 import { useRef, useState } from 'react';
 import Link from 'next/link';
 import { nanoid } from 'nanoid';
-import { BookOpen, ImagePlus, Network, Plus, Trash2, X } from 'lucide-react';
+import { ArrowLeftRight, BookOpen, ImagePlus, MapPin, Network, PencilRuler, Plus, Trash2, X } from 'lucide-react';
 import {
   ENTITY_META,
   FIELD_DEFS,
   RELATION_META,
-  RELATION_TYPES,
+  locationSubtree,
+  validRelations,
   type Entity,
   type FieldDef,
   type RelationType,
@@ -72,6 +73,44 @@ function FieldInput({ def, entity }: { def: FieldDef; entity: Entity }) {
   const set = (value: unknown) => update(entity.id, { [def.key]: value } as Partial<Entity>, { coalesce: true });
   // Lists are edited as text and parsed on blur so typing commas feels natural.
   const [listDraft, setListDraft] = useState(listToString(raw));
+  const nodes = useCanvasStore((st) => st.nodes);
+
+  if (def.kind === 'ref') {
+    const banned = entity.type === 'location' ? locationSubtree(nodes.map((n) => n.data), entity.id) : new Set([entity.id]);
+    const choices = nodes.filter((n) => def.refTypes?.includes(n.data.type) && !banned.has(n.id));
+    const missing = def.refTypes?.length === 1 && choices.length === 0;
+    const legacySpecies = entity.type === 'character' && def.key === 'speciesId' && !raw ? entity.species : '';
+    return (
+      <div>
+        <Label htmlFor={id}>{def.label}</Label>
+        <Select id={id} value={String(raw ?? '')} onChange={(e) => update(entity.id, { [def.key]: e.target.value || null } as Partial<Entity>)}>
+          <option value="">— none —</option>
+          {choices.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.data.name || 'Untitled'}
+            </option>
+          ))}
+        </Select>
+        {missing ? (
+          <p className="mt-1 text-[11px] text-ink-500">Add a {ENTITY_META[def.refTypes![0]].label} node to pick one here.</p>
+        ) : null}
+        {legacySpecies ? <p className="mt-1 text-[11px] text-ink-500">Old text value: {legacySpecies}</p> : null}
+      </div>
+    );
+  }
+  if (def.kind === 'combo') {
+    return (
+      <div>
+        <Label htmlFor={id}>{def.label}</Label>
+        <Input id={id} list={`${id}-opts`} value={String(raw ?? '')} placeholder={def.placeholder} onChange={(e) => set(e.target.value)} />
+        <datalist id={`${id}-opts`}>
+          {def.options?.map((o) => (
+            <option key={o} value={o} />
+          ))}
+        </datalist>
+      </div>
+    );
+  }
 
   return (
     <div>
@@ -110,6 +149,13 @@ function NodeInspector({ node }: { node: AppNode }) {
   const update = useCanvasStore((s) => s.updateEntity);
   const requestDelete = useCanvasStore((s) => s.requestDelete);
   const openFamilyBoard = useCanvasStore((s) => s.openFamilyBoard);
+  const openMapEditor = useCanvasStore((s) => s.openMapEditor);
+  const addSubLocation = useCanvasStore((s) => s.addSubLocation);
+  const select = useCanvasStore((s) => s.select);
+  const allNodes = useCanvasStore((s) => s.nodes);
+  const subLocations = allNodes
+    .filter((n) => n.data.type === 'location' && n.data.parentId === e.id)
+    .map((n) => ({ id: n.id, name: n.data.name }));
   const meta = ENTITY_META[e.type];
   const Icon = TYPE_ICONS[e.type];
   const image = useAssetUrl(worldId, e.imageId);
@@ -199,6 +245,33 @@ function NodeInspector({ node }: { node: AppNode }) {
       {FIELD_DEFS[e.type].map((def) => (
         <FieldInput key={def.key} def={def} entity={e} />
       ))}
+
+      {e.type === 'location' || e.type === 'world' ? (
+        <div>
+          <Label>{e.type === 'world' ? 'Top-level places' : 'Places inside'}</Label>
+          <div className="mb-1.5 flex flex-wrap gap-1">
+            {subLocations.length === 0 ? <span className="text-[11px] text-ink-500">None yet</span> : null}
+            {subLocations.map((c) => (
+              <button
+                key={c.id}
+                onClick={() => select([c.id])}
+                className="inline-flex items-center gap-1 rounded-full bg-ink-700 px-2 py-0.5 text-[11px] text-ink-200 hover:bg-ink-600"
+              >
+                <MapPin className="h-3 w-3" /> {c.name}
+              </button>
+            ))}
+          </div>
+          <Button variant="secondary" size="sm" className="w-full" onClick={() => addSubLocation(e.id)} data-testid="add-sub-location">
+            <Plus className="h-3.5 w-3.5" /> Add a place inside {e.name || 'this'}
+          </Button>
+        </div>
+      ) : null}
+
+      {e.type === 'map' ? (
+        <Button size="sm" className="w-full" onClick={() => openMapEditor(e.id)}>
+          <PencilRuler className="h-3.5 w-3.5" /> Open map maker
+        </Button>
+      ) : null}
 
       {e.type === 'familyTree' ? (
         <Button variant="secondary" size="sm" className="w-full" onClick={() => openFamilyBoard(e.id)}>
@@ -298,15 +371,18 @@ function EdgeInspector({ edge }: { edge: AppEdge }) {
   const nodes = useCanvasStore((s) => s.nodes);
   const [error, setError] = useState<string | null>(null);
   const data = edge.data ?? { relationType: 'related' as RelationType, label: '' };
-  const src = nodes.find((n) => n.id === edge.source)?.data.name ?? '?';
-  const tgt = nodes.find((n) => n.id === edge.target)?.data.name ?? '?';
+  const src = nodes.find((n) => n.id === edge.source)?.data;
+  const tgt = nodes.find((n) => n.id === edge.target)?.data;
+  const options = src && tgt ? validRelations(src.type, tgt.type) : [];
+  const fits = options.some((o) => o.type === data.relationType && !o.reversed);
+  const color = RELATION_META[data.relationType].color;
 
   return (
     <div className="space-y-4 p-4">
       <div className="text-xs font-semibold uppercase tracking-wide text-ink-400">Relationship</div>
       <div className="rounded-md bg-ink-800 p-2 text-sm text-ink-200">
-        <b>{src}</b> <span style={{ color: RELATION_META[data.relationType].color }}>{data.label || RELATION_META[data.relationType].label}</span>{' '}
-        <b>{tgt}</b>
+        <b>{src?.name ?? '?'}</b> <span style={{ color }}>{data.label || RELATION_META[data.relationType].label}</span>{' '}
+        <b>{tgt?.name ?? '?'}</b>
       </div>
       <div>
         <Label htmlFor="r-type">Type</Label>
@@ -314,17 +390,23 @@ function EdgeInspector({ edge }: { edge: AppEdge }) {
           id="r-type"
           value={data.relationType}
           onChange={(ev) => {
-            const r = updateEdge(edge.id, { relationType: ev.target.value as RelationType });
+            const [type, rev] = ev.target.value.split('|');
+            const r = updateEdge(edge.id, { relationType: type as RelationType }, { reverse: rev === 'r' });
             setError(r.ok ? null : r.reason);
           }}
         >
-          {RELATION_TYPES.map((t) => (
-            <option key={t} value={t}>
-              {RELATION_META[t].label}
+          {!fits ? <option value={data.relationType}>{RELATION_META[data.relationType].label} (does not fit, pick another)</option> : null}
+          {options.map((o) => (
+            <option key={`${o.type}|${o.reversed ? 'r' : ''}`} value={o.reversed ? `${o.type}|r` : o.type}>
+              {o.reversed ? `${tgt?.name} ${RELATION_META[o.type].label} ${src?.name}` : RELATION_META[o.type].label}
             </option>
           ))}
         </Select>
         {error ? <p className="mt-1 text-xs text-red-300">Rejected: {error}.</p> : null}
+        <p className="mt-1 text-[11px] text-ink-500">
+          Only relationships that make sense for a {src ? ENTITY_META[src.type].label.toLowerCase() : '?'} and a{' '}
+          {tgt ? ENTITY_META[tgt.type].label.toLowerCase() : '?'} are listed.
+        </p>
       </div>
       <div>
         <Label htmlFor="r-label">Label</Label>
@@ -336,9 +418,22 @@ function EdgeInspector({ edge }: { edge: AppEdge }) {
         />
         <p className="mt-1 text-[11px] text-ink-500">Leave blank to show the type name.</p>
       </div>
-      <Button variant="danger" size="sm" className="w-full" onClick={() => deleteEdges([edge.id])}>
-        <Trash2 className="h-3.5 w-3.5" /> Delete relationship
-      </Button>
+      <div className="flex gap-2">
+        <Button
+          variant="outline"
+          size="sm"
+          className="flex-1"
+          onClick={() => {
+            const r = updateEdge(edge.id, {}, { reverse: true });
+            setError(r.ok ? null : r.reason);
+          }}
+        >
+          <ArrowLeftRight className="h-3.5 w-3.5" /> Flip
+        </Button>
+        <Button variant="danger" size="sm" className="flex-1" onClick={() => deleteEdges([edge.id])}>
+          <Trash2 className="h-3.5 w-3.5" /> Delete
+        </Button>
+      </div>
     </div>
   );
 }

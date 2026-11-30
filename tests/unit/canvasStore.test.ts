@@ -12,7 +12,7 @@ describe('canvas store', () => {
   it('creates every entity type', () => {
     for (const t of ENTITY_TYPES) s().addEntity(t, { x: 0, y: 0 }, 'canvas');
     expect(s().nodes.map((n) => n.data.type).sort()).toEqual([...ENTITY_TYPES].sort());
-    expect(s().toDoc()!.nodes).toHaveLength(9);
+    expect(s().toDoc()!.nodes).toHaveLength(12);
   });
 
   it('connects nodes with a typed, labelled relation and edits it', () => {

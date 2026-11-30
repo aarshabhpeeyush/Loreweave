@@ -7,6 +7,7 @@ import { NodeHandles } from '@/components/nodes/NodeHandles';
 import { useAssetUrl } from '@/lib/hooks/useAssetUrl';
 import { useCanvasStore } from '@/lib/store/canvasStore';
 import { cn } from '@/lib/utils';
+import { useTypeColor } from '@/lib/hooks/useTheme';
 
 interface EntityCardProps {
   entity: Entity;
@@ -28,14 +29,14 @@ export function EntityCard({ entity, selected, meta, summary, details, badge }: 
   const worldId = useCanvasStore((s) => s.worldId);
   const setExpanded = useCanvasStore((s) => s.setExpanded);
   const cover = useAssetUrl(worldId, entity.imageId);
-  const metaInfo = ENTITY_META[entity.type];
+  const metaInfo = { ...ENTITY_META[entity.type], color: useTypeColor(entity.type) };
   const Icon = TYPE_ICONS[entity.type];
   const expanded = entity.expanded;
 
   return (
     <div
       className={cn(
-        'group relative overflow-hidden rounded-xl border bg-ink-800 shadow-lg transition-[width,box-shadow]',
+        'lw-card group relative rounded-xl border bg-ink-800 shadow-lg transition-[width,box-shadow]',
         expanded ? 'w-[320px]' : 'w-[230px]',
         selected ? 'shadow-[0_0_0_2px_var(--card-color)]' : 'border-ink-600',
       )}
@@ -43,7 +44,7 @@ export function EntityCard({ entity, selected, meta, summary, details, badge }: 
       data-testid={`card-${entity.type}`}
     >
       <NodeHandles color={metaInfo.color} />
-      <div className="relative h-20 w-full overflow-hidden" style={{ background: `linear-gradient(135deg, ${metaInfo.color}55, #181c25 85%)` }}>
+      <div className="relative h-20 w-full overflow-hidden rounded-t-xl" style={{ background: `linear-gradient(135deg, ${metaInfo.color}55, #181c25 85%)` }}>
         {cover ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img src={cover} alt="" className="h-full w-full object-cover" draggable={false} />
@@ -82,18 +83,21 @@ export function EntityCard({ entity, selected, meta, summary, details, badge }: 
           </div>
         ) : null}
       </div>
-      <button
-        type="button"
-        className="nodrag flex w-full items-center justify-center gap-1 border-t border-ink-700 py-1 text-[10px] uppercase tracking-wide text-ink-400 hover:bg-ink-700 hover:text-ink-100"
-        onClick={(e) => {
-          e.stopPropagation();
-          setExpanded(entity.id, !expanded);
-        }}
-        aria-label={expanded ? 'Collapse card' : 'Expand card'}
-      >
-        {expanded ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
-        {expanded ? 'Collapse' : 'Expand'}
-      </button>
+      {/* Right-aligned so it never sits under the bottom connection handle. */}
+      <div className="flex justify-end border-t border-ink-700">
+        <button
+          type="button"
+          className="nodrag flex items-center gap-1 rounded-br-xl px-3 py-1 text-[10px] uppercase tracking-wide text-ink-400 hover:bg-ink-700 hover:text-ink-100"
+          onClick={(e) => {
+            e.stopPropagation();
+            setExpanded(entity.id, !expanded);
+          }}
+          aria-label={expanded ? 'Collapse card' : 'Expand card'}
+        >
+          {expanded ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
+          {expanded ? 'Collapse' : 'Expand'}
+        </button>
+      </div>
     </div>
   );
 }
