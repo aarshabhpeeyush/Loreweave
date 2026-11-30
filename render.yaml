@@ -10,6 +10,8 @@ services:
     envVars:
       - key: NODE_VERSION
         value: 20.18.0
+      - key: NEXT_PUBLIC_REPO_URL
+        value: https://github.com/aarshabhpeeyush/Loreweave
       # Optional — leave unset for a fully local-first deployment.
       - key: NEXT_PUBLIC_SUPABASE_URL
         sync: false
